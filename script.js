@@ -1,4 +1,5 @@
 const STORAGE_KEY = "taskflow_tasks_v1";
+const isNativeApp = !!window.Capacitor?.isNativePlatform?.();
 let tasks = loadTasks();
 let currentMonth = new Date();
 let selectedDate = dateKey(new Date());
@@ -10,7 +11,7 @@ function loadTasks() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
   catch { return []; }
 }
-function saveTasks() { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+function saveTasks() { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); syncNotifications(true); }
 function dateKey(date) {
   const y = date.getFullYear(), m = String(date.getMonth()+1).padStart(2,"0"), d = String(date.getDate()).padStart(2,"0");
   return `${y}-${m}-${d}`;
@@ -154,7 +155,44 @@ document.addEventListener("change",e=>{
 function renderAll(){renderDeadlineAlert();renderDashboard();renderTasks();renderCalendar();}
 renderAll();
 
+// Phone notifications (Android app only). The installed app schedules reminders on the phone itself,
+// so they arrive even when the app is closed. In a browser this does nothing.
+const NOTIFY_HOUR = 9; // reminders arrive at 9:00 in the morning
+const REMINDERS = [[-1, "is due tomorrow"], [0, "is due today"], [1, "is overdue"]]; // [days from deadline, message]
+function notificationId(taskId, slot) {
+  let hash = 0;
+  for (const ch of `${taskId}:${slot}`) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(hash) % 2000000000 + 1;
+}
+function buildReminders(list, now = Date.now()) {
+  const reminders = [];
+  for (const task of list) {
+    if (task.status === "Completed" || !task.deadline) continue;
+    for (const [offset, message] of REMINDERS) {
+      const at = parseDate(task.deadline);
+      at.setDate(at.getDate() + offset);
+      at.setHours(NOTIFY_HOUR, 0, 0, 0);
+      if (at.getTime() > now) reminders.push({id: notificationId(task.id, offset), title: "TaskFlow", body: `"${task.title}" ${message}`, schedule: {at, allowWhileIdle: true}});
+    }
+  }
+  return reminders.sort((a, b) => a.schedule.at - b.schedule.at).slice(0, 150);
+}
+async function syncNotifications(askPermission = false) {
+  const plugin = isNativeApp && window.Capacitor.Plugins.LocalNotifications;
+  if (!plugin) return;
+  try {
+    let permission = await plugin.checkPermissions();
+    if (permission.display !== "granted" && askPermission) permission = await plugin.requestPermissions();
+    if (permission.display !== "granted") return;
+    const pending = await plugin.getPending();
+    if (pending.notifications.length) await plugin.cancel({notifications: pending.notifications.map(n => ({id: n.id}))});
+    const reminders = buildReminders(tasks);
+    if (reminders.length) await plugin.schedule({notifications: reminders});
+  } catch (error) { console.warn("Could not schedule reminders", error); }
+}
+syncNotifications(true);
+
 // Offline support: only available when served over http(s), not when opened as a local file.
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !isNativeApp) {
   window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 }

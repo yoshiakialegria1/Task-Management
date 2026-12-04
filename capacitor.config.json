@@ -1,0 +1,14 @@
+{
+  "appId": "io.github.yoshiakialegria1.taskflow",
+  "appName": "TaskFlow",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_check",
+      "iconColor": "#111111"
+    },
+    "SystemBars": {
+      "style": "LIGHT"
+    }
+  }
+}
