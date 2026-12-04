@@ -153,3 +153,8 @@ document.addEventListener("change",e=>{
 });
 function renderAll(){renderDeadlineAlert();renderDashboard();renderTasks();renderCalendar();}
 renderAll();
+
+// Offline support: only available when served over http(s), not when opened as a local file.
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
