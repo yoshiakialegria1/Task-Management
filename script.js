@@ -19,7 +19,36 @@ function parseDate(key) { const [y,m,d] = key.split("-").map(Number); return new
 function prettyDate(key) { return parseDate(key).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}); }
 function escapeHTML(value="") { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function statusClass(status) { return status.toLowerCase().replace(/\s+/g,"-"); }
-function priorityClass(priority) { return priority.toLowerCase(); }
+
+// Deadline notifications: flag unfinished tasks that are overdue or due within DUE_SOON_DAYS.
+const DUE_SOON_DAYS = 2;
+let dismissedAlertKey = "";
+function daysUntil(key) {
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((parseDate(key) - today) / 86400000);
+}
+function dueInfo(task) {
+  if (task.status === "Completed") return null;
+  const days = daysUntil(task.deadline);
+  if (days < 0) return {label: `Overdue by ${-days} day${days === -1 ? "" : "s"}`, urgent: true};
+  if (days === 0) return {label: "Due today", urgent: true};
+  if (days === 1) return {label: "Due tomorrow", urgent: false};
+  if (days <= DUE_SOON_DAYS) return {label: `Due in ${days} days`, urgent: false};
+  return null;
+}
+function dueTag(task) {
+  const info = dueInfo(task);
+  return info ? `<span class="due-tag ${info.urgent ? "due-urgent" : ""}">${info.label}</span>` : "";
+}
+function renderDeadlineAlert() {
+  const due = tasks.filter(dueInfo).sort((a,b)=>a.deadline.localeCompare(b.deadline));
+  const key = due.map(t => t.id + t.deadline).join("|");
+  const box = $("deadlineAlert");
+  if (!due.length || key === dismissedAlertKey) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+  box.dataset.key = key;
+  box.innerHTML = `<span class="alert-icon">!</span><div class="alert-body"><strong>${due.length} task${due.length===1?" has a deadline":"s have deadlines"} that need${due.length===1?"s":""} attention</strong><ul>${due.map(t=>`<li>${dueTag(t)}<b>${escapeHTML(t.title)}</b><span class="alert-date">${prettyDate(t.deadline)}</span></li>`).join("")}</ul></div><button type="button" class="close-btn" data-action="dismiss-alert" title="Dismiss" aria-label="Dismiss notification">×</button>`;
+  box.classList.remove("hidden");
+}
 
 function showView(view) {
   views.forEach(v => $(v+"View").classList.toggle("hidden",v!==view));
@@ -37,7 +66,6 @@ function openTaskDialog(task=null, presetDate=null) {
   $("taskTitle").value = task?.title || "";
   $("taskDescription").value = task?.description || "";
   $("taskDeadline").value = task?.deadline || presetDate || dateKey(new Date());
-  $("taskPriority").value = task?.priority || "Medium";
   $("taskStatus").value = task?.status || "Pending";
   $("taskDialog").showModal();
   $("taskTitle").focus();
@@ -48,7 +76,7 @@ $("cancelDialog").addEventListener("click",()=>$("taskDialog").close());
 $("taskForm").addEventListener("submit",e=>{
   e.preventDefault();
   const id=$("taskId").value;
-  const task={id:id||crypto.randomUUID(),title:$("taskTitle").value.trim(),description:$("taskDescription").value.trim(),deadline:$("taskDeadline").value,priority:$("taskPriority").value,status:$("taskStatus").value};
+  const task={id:id||crypto.randomUUID(),title:$("taskTitle").value.trim(),description:$("taskDescription").value.trim(),deadline:$("taskDeadline").value,status:$("taskStatus").value};
   if(!task.title||!task.deadline)return;
   if(id) tasks=tasks.map(t=>t.id===id?task:t); else tasks.push(task);
   saveTasks(); $("taskDialog").close(); renderAll();
@@ -65,7 +93,7 @@ function taskRow(task,withActions=false) {
   return `<div class="task-row">
     <button class="task-check ${task.status==="Completed"?"done":""}" data-action="complete" data-id="${task.id}" title="Mark completed">${task.status==="Completed"?"✓":""}</button>
     <div class="task-info"><strong>${escapeHTML(task.title)}</strong><small>${prettyDate(task.deadline)}${task.description?" · "+escapeHTML(task.description):""}</small></div>
-    <span class="tag priority-${priorityClass(task.priority)}">${task.priority}</span>
+    ${dueTag(task)}
     ${withActions?`<span class="status status-${statusClass(task.status)}">${task.status}</span>`:""}
   </div>`;
 }
@@ -74,18 +102,18 @@ function renderDashboard() {
   $("totalCount").textContent=total;$("pendingCount").textContent=pending;$("progressCount").textContent=progress;$("completedCount").textContent=completed;
   $("legendCompleted").textContent=completed;$("legendPending").textContent=pending;$("legendProgress").textContent=progress;
   const percent=total?Math.round(completed/total*100):0;$("completionPercent").textContent=percent+"%";
-  $("progressRing").style.background=`conic-gradient(var(--green) ${percent*3.6}deg,#eeedf4 0deg)`;
+  $("progressRing").style.background=`conic-gradient(var(--green) ${percent*3.6}deg,#e5e5e5 0deg)`;
   const upcoming=tasks.filter(t=>t.status!=="Completed").sort((a,b)=>a.deadline.localeCompare(b.deadline)).slice(0,5);
   $("upcomingList").innerHTML=upcoming.length?upcoming.map(t=>taskRow(t)).join(""):`<div class="empty-state">No upcoming tasks. Enjoy the breathing room!</div>`;
 }
 function renderTasks() {
-  const q=$("searchInput").value.toLowerCase(),status=$("statusFilter").value,priority=$("priorityFilter").value;
-  const filtered=tasks.filter(t=>(t.title.toLowerCase().includes(q)||t.description.toLowerCase().includes(q))&&(status==="all"||t.status===status)&&(priority==="all"||t.priority===priority)).sort((a,b)=>a.deadline.localeCompare(b.deadline));
+  const q=$("searchInput").value.toLowerCase(),status=$("statusFilter").value;
+  const filtered=tasks.filter(t=>(t.title.toLowerCase().includes(q)||(t.description||"").toLowerCase().includes(q))&&(status==="all"||t.status===status)).sort((a,b)=>a.deadline.localeCompare(b.deadline));
   $("taskResultCount").textContent=`${filtered.length} task${filtered.length===1?"":"s"}`;
   $("emptyTasks").classList.toggle("hidden",filtered.length>0);
-  $("taskTable").innerHTML=filtered.map(t=>`<tr><td>${escapeHTML(t.title)}${t.description?`<div style="font-weight:400;color:#999;font-size:11px;margin-top:4px">${escapeHTML(t.description)}</div>`:""}</td><td><span class="tag priority-${priorityClass(t.priority)}">${t.priority}</span></td><td>${prettyDate(t.deadline)}</td><td><select class="inline-status status-${statusClass(t.status)}" data-action="status" data-id="${t.id}" aria-label="Change status"><option ${t.status==="Pending"?"selected":""}>Pending</option><option ${t.status==="In Progress"?"selected":""}>In Progress</option><option ${t.status==="Completed"?"selected":""}>Completed</option></select></td><td><div class="table-actions"><button class="icon-btn" data-action="edit" data-id="${t.id}" title="Edit">✎</button><button class="icon-btn" data-action="delete" data-id="${t.id}" title="Delete">×</button></div></td></tr>`).join("");
+  $("taskTable").innerHTML=filtered.map(t=>`<tr><td>${escapeHTML(t.title)}${t.description?`<div style="font-weight:400;color:#999;font-size:11px;margin-top:4px">${escapeHTML(t.description)}</div>`:""}</td><td>${prettyDate(t.deadline)}${dueTag(t)}</td><td><select class="inline-status status-${statusClass(t.status)}" data-action="status" data-id="${t.id}" aria-label="Change status"><option ${t.status==="Pending"?"selected":""}>Pending</option><option ${t.status==="In Progress"?"selected":""}>In Progress</option><option ${t.status==="Completed"?"selected":""}>Completed</option></select></td><td><div class="table-actions"><button class="icon-btn" data-action="edit" data-id="${t.id}" title="Edit">✎</button><button class="icon-btn" data-action="delete" data-id="${t.id}" title="Delete">×</button></div></td></tr>`).join("");
 }
-["searchInput","statusFilter","priorityFilter"].forEach(id=>$(id).addEventListener(id==="searchInput"?"input":"change",renderTasks));
+["searchInput","statusFilter"].forEach(id=>$(id).addEventListener(id==="searchInput"?"input":"change",renderTasks));
 
 function renderCalendar() {
   const year=currentMonth.getFullYear(),month=currentMonth.getMonth();
@@ -96,7 +124,7 @@ function renderCalendar() {
   for(let i=0;i<42;i++){
     const d=new Date(start);d.setDate(start.getDate()+i);const key=dateKey(d);
     const dayTasks=tasks.filter(t=>t.deadline===key);
-    html+=`<div class="day-cell ${d.getMonth()!==month?"other-month":""} ${key===today?"today":""} ${key===selectedDate?"selected":""}" data-date="${key}"><div class="day-number">${d.getDate()}</div>${dayTasks.slice(0,2).map(t=>`<span class="calendar-task ${t.status==="Completed"?"completed-event":""}" title="${escapeHTML(t.title)}">${escapeHTML(t.title)}</span>`).join("")}${dayTasks.length>2?`<span class="calendar-task">+${dayTasks.length-2} more</span>`:""}</div>`;
+    html+=`<div class="day-cell ${d.getMonth()!==month?"other-month":""} ${key===today?"today":""} ${key===selectedDate?"selected":""}" data-date="${key}"><div class="day-number">${d.getDate()}</div>${dayTasks.slice(0,2).map(t=>`<span class="calendar-task ${t.status==="Completed"?"completed-event":dueInfo(t)?"urgent-event":""}" title="${escapeHTML(t.title)}">${escapeHTML(t.title)}</span>`).join("")}${dayTasks.length>2?`<span class="calendar-task">+${dayTasks.length-2} more</span>`:""}</div>`;
   }
   $("calendarDays").innerHTML=html;
   const selected=parseDate(selectedDate);
@@ -115,6 +143,7 @@ document.addEventListener("click",e=>{
   const btn=e.target.closest("[data-action]");
   if(!btn)return;
   const {action,id}=btn.dataset;
+  if(action==="dismiss-alert"){dismissedAlertKey=$("deadlineAlert").dataset.key;renderDeadlineAlert();return;}
   if(action==="complete")setStatus(id,tasks.find(t=>t.id===id)?.status==="Completed"?"Pending":"Completed");
   if(action==="edit")openTaskDialog(tasks.find(t=>t.id===id));
   if(action==="delete")deleteTask(id);
@@ -122,5 +151,5 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{
   if(e.target.matches('[data-action="status"]'))setStatus(e.target.dataset.id,e.target.value);
 });
-function renderAll(){renderDashboard();renderTasks();renderCalendar();}
+function renderAll(){renderDeadlineAlert();renderDashboard();renderTasks();renderCalendar();}
 renderAll();
