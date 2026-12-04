@@ -34,3 +34,7 @@ td .due-tag{margin-left:8px}
 .deadline-alert ul{list-style:none;margin:8px 0 0;padding:0;font-size:12px}.deadline-alert li{padding:4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .deadline-alert li span.alert-date{color:var(--muted)}
 .deadline-alert .close-btn{flex-shrink:0}
+/* Phone: respect notches / home indicator when installed as an app */
+@media(max-width:650px){.sidebar{padding-top:calc(13px + env(safe-area-inset-top))}.main{padding-bottom:calc(22px + env(safe-area-inset-bottom))}.deadline-alert{padding:12px}}
+/* Phone: brand on its own row, the three tabs share the row below so none is cut off */
+@media(max-width:650px){.sidebar{flex-wrap:wrap;gap:8px}.brand{flex-basis:100%;margin:0}.nav-item{flex:1;justify-content:center;white-space:nowrap;margin:0;padding:10px 6px;font-size:13px}}
