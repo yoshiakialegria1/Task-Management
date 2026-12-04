@@ -1,0 +1,59 @@
+name: Build Android app
+
+# Builds the installable Android APK. On main it also publishes the APK as the
+# "Latest Android app" release so it can be downloaded straight to a phone.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Copy the web app into the Android project
+        run: npm run sync
+
+      - name: Build APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk TaskFlow.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TaskFlow-apk
+          path: TaskFlow.apk
+
+      - name: Publish as latest release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --cleanup-tag --yes || true
+          gh release create android-latest TaskFlow.apk \
+            --target "${{ github.sha }}" \
+            --title "Latest Android app (build ${{ github.run_number }})" \
+            --notes "Download TaskFlow.apk on your Android phone and open it to install or update the app."
