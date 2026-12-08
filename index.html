@@ -51,8 +51,8 @@
     </section>
 
     <section id="tasksView" class="view hidden">
-      <div class="toolbar"><input id="searchInput" type="search" placeholder="⌕  Search tasks..."><select id="statusFilter"><option value="all">All statuses</option><option>Pending</option><option>In Progress</option><option>Completed</option></select></div>
-      <section class="panel"><div class="panel-heading"><div><h3>Your Tasks</h3><p id="taskResultCount">0 tasks</p></div></div><div class="table-scroll"><table><thead><tr><th>TASK</th><th>DEADLINE</th><th>STATUS</th><th></th></tr></thead><tbody id="taskTable"></tbody></table></div><div id="emptyTasks" class="empty-state hidden">No tasks found. Add a task to get started!</div></section>
+      <div class="toolbar"><input id="searchInput" type="search" placeholder="⌕  Search tasks..."><select id="statusFilter"><option value="all">All statuses</option><option>Pending</option><option>In Progress</option><option>Completed</option><option value="attention">Needs attention</option></select><select id="sortBy" aria-label="Sort tasks"><option value="soonest">Sort: Deadline (soonest)</option><option value="latest">Sort: Deadline (latest)</option><option value="title">Sort: Title A–Z</option><option value="status">Sort: Status</option></select></div>
+      <section class="panel"><div class="panel-heading"><div><h3>Your Tasks</h3><p id="taskResultCount">0 tasks</p></div><button type="button" class="secondary-btn hidden" id="clearCompleted">Clear completed</button></div><div class="table-scroll"><table><thead><tr><th>TASK</th><th>DEADLINE</th><th>STATUS</th><th></th></tr></thead><tbody id="taskTable"></tbody></table></div><div id="emptyTasks" class="empty-state hidden">No tasks found. Add a task to get started!</div></section>
     </section>
 
     <section id="calendarView" class="view hidden">
@@ -66,13 +66,15 @@
     <footer>TaskFlow <span>•</span> Your work, organized.</footer>
   </main>
 
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"><span id="toastText"></span><button type="button" id="toastUndo">Undo</button></div>
+
   <dialog id="taskDialog">
     <form id="taskForm">
       <div class="modal-heading"><div><p class="eyebrow">TASK DETAILS</p><h2 id="dialogTitle">Create a task</h2></div><button type="button" class="close-btn" id="closeDialog">×</button></div>
       <input type="hidden" id="taskId">
       <label for="taskTitle">Task title</label><input id="taskTitle" maxlength="100" required placeholder="e.g. Finish project proposal">
       <label for="taskDescription">Description <span>(optional)</span></label><textarea id="taskDescription" rows="3" placeholder="Add a few details..."></textarea>
-      <div class="form-row"><div><label for="taskDeadline">Deadline</label><input type="date" id="taskDeadline" required></div><div><label for="taskStatus">Status</label><select id="taskStatus"><option>Pending</option><option>In Progress</option><option>Completed</option></select></div></div>
+      <div class="form-row"><div><label for="taskDeadline">Deadline</label><input type="date" id="taskDeadline" required><div class="quick-dates"><button type="button" data-quick-date="0">Today</button><button type="button" data-quick-date="1">Tomorrow</button><button type="button" data-quick-date="7">Next week</button></div></div><div><label for="taskStatus">Status</label><select id="taskStatus"><option>Pending</option><option>In Progress</option><option>Completed</option></select></div></div>
       <div class="modal-actions"><button type="button" class="secondary-btn" id="cancelDialog">Cancel</button><button class="primary-btn" type="submit">Save Task</button></div>
     </form>
   </dialog>
