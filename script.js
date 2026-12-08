@@ -68,6 +68,7 @@ function openTaskDialog(task=null, presetDate=null) {
   $("taskDescription").value = task?.description || "";
   $("taskDeadline").value = task?.deadline || presetDate || dateKey(new Date());
   $("taskStatus").value = task?.status || "Pending";
+  $("taskRepeat").value = REPEAT_LABELS[task?.repeat] ? task.repeat : "none";
   $("taskDialog").showModal();
   $("taskTitle").focus();
 }
@@ -77,14 +78,36 @@ $("cancelDialog").addEventListener("click",()=>$("taskDialog").close());
 $("taskForm").addEventListener("submit",e=>{
   e.preventDefault();
   const id=$("taskId").value;
-  const task={id:id||crypto.randomUUID(),title:$("taskTitle").value.trim(),description:$("taskDescription").value.trim(),deadline:$("taskDeadline").value,status:$("taskStatus").value};
+  const task={id:id||crypto.randomUUID(),title:$("taskTitle").value.trim(),description:$("taskDescription").value.trim(),deadline:$("taskDeadline").value,status:$("taskStatus").value,repeat:$("taskRepeat").value};
   if(!task.title||!task.deadline)return;
-  if(id) tasks=tasks.map(t=>t.id===id?task:t); else tasks.push(task);
+  if(id) tasks=tasks.flatMap(t=>t.id===id?withNextOccurrence(t,task):[t]); else tasks.push(...withNextOccurrence(null,task));
   saveTasks(); $("taskDialog").close(); renderAll();
 });
 
+// Repeating tasks: completing one creates the next occurrence.
+const REPEAT_LABELS={daily:"Repeats daily",weekly:"Repeats weekly",monthly:"Repeats monthly"};
+function nextDeadline(key,repeat) {
+  const today=dateKey(new Date());
+  let d=parseDate(key);
+  do {
+    if(repeat==="daily")d.setDate(d.getDate()+1);
+    else if(repeat==="weekly")d.setDate(d.getDate()+7);
+    else { // monthly: keep the day of month, clamped to the month's length (Jan 31 -> Feb 28)
+      const day=parseDate(key).getDate(),first=new Date(d.getFullYear(),d.getMonth()+1,1);
+      d=new Date(first.getFullYear(),first.getMonth(),Math.min(day,new Date(first.getFullYear(),first.getMonth()+1,0).getDate()));
+    }
+  } while(dateKey(d)<today);
+  return dateKey(d);
+}
+// Call with the task as it was before the change and as it is after. Returns the tasks to store in its place.
+function withNextOccurrence(before,after) {
+  const repeats=REPEAT_LABELS[after.repeat];
+  if(!repeats||after.status!=="Completed"||before?.status==="Completed")return [after];
+  return [{...after,repeat:"none"},{...after,id:crypto.randomUUID(),status:"Pending",deadline:nextDeadline(after.deadline,after.repeat)}];
+}
+function repeatTag(task){return REPEAT_LABELS[task.repeat]?`<span class="repeat-tag" title="${REPEAT_LABELS[task.repeat]}">↻ ${REPEAT_LABELS[task.repeat]}</span>`:"";}
 function setStatus(id,status) {
-  tasks=tasks.map(t=>t.id===id?{...t,status}:t);saveTasks();renderAll();
+  tasks=tasks.flatMap(t=>t.id===id?withNextOccurrence(t,{...t,status}):[t]);saveTasks();renderAll();
 }
 function deleteTask(id) {
   const task=tasks.find(t=>t.id===id);
@@ -121,7 +144,7 @@ const SORTERS={
 function taskRow(task,withActions=false) {
   return `<div class="task-row">
     <button class="task-check ${task.status==="Completed"?"done":""}" data-action="complete" data-id="${task.id}" title="Mark completed">${task.status==="Completed"?"✓":""}</button>
-    <div class="task-info"><strong>${escapeHTML(task.title)}</strong><small>${prettyDate(task.deadline)}${task.description?" · "+escapeHTML(task.description):""}</small></div>
+    <button type="button" class="task-info" data-action="edit" data-id="${task.id}" title="Edit task"><strong>${escapeHTML(task.title)}</strong><small>${prettyDate(task.deadline)}${task.repeat&&REPEAT_LABELS[task.repeat]?" · ↻ "+REPEAT_LABELS[task.repeat]:""}${task.description?" · "+escapeHTML(task.description):""}</small></button>
     ${dueTag(task)}
     ${withActions?`<span class="status status-${statusClass(task.status)}">${task.status}</span>`:""}
   </div>`;
@@ -142,7 +165,7 @@ function renderTasks() {
   $("clearCompleted").classList.toggle("hidden",doneCount===0);$("clearCompleted").textContent=`Clear completed (${doneCount})`;
   $("taskResultCount").textContent=`${filtered.length} task${filtered.length===1?"":"s"}`;
   $("emptyTasks").classList.toggle("hidden",filtered.length>0);
-  $("taskTable").innerHTML=filtered.map(t=>`<tr><td>${escapeHTML(t.title)}${t.description?`<div style="font-weight:400;color:#999;font-size:11px;margin-top:4px">${escapeHTML(t.description)}</div>`:""}</td><td>${prettyDate(t.deadline)}${dueTag(t)}</td><td><select class="inline-status status-${statusClass(t.status)}" data-action="status" data-id="${t.id}" aria-label="Change status"><option ${t.status==="Pending"?"selected":""}>Pending</option><option ${t.status==="In Progress"?"selected":""}>In Progress</option><option ${t.status==="Completed"?"selected":""}>Completed</option></select></td><td><div class="table-actions"><button class="icon-btn" data-action="edit" data-id="${t.id}" title="Edit">✎</button><button class="icon-btn" data-action="delete" data-id="${t.id}" title="Delete">×</button></div></td></tr>`).join("");
+  $("taskTable").innerHTML=filtered.map(t=>`<tr><td>${escapeHTML(t.title)}${t.description?`<div style="font-weight:400;color:#999;font-size:11px;margin-top:4px">${escapeHTML(t.description)}</div>`:""}</td><td>${prettyDate(t.deadline)}${dueTag(t)}${repeatTag(t)}</td><td><select class="inline-status status-${statusClass(t.status)}" data-action="status" data-id="${t.id}" aria-label="Change status"><option ${t.status==="Pending"?"selected":""}>Pending</option><option ${t.status==="In Progress"?"selected":""}>In Progress</option><option ${t.status==="Completed"?"selected":""}>Completed</option></select></td><td><div class="table-actions"><button class="icon-btn" data-action="edit" data-id="${t.id}" title="Edit">✎</button><button class="icon-btn delete-btn" data-action="delete" data-id="${t.id}" title="Delete" aria-label="Delete task">×</button></div></td></tr>`).join("");
 }
 ["searchInput","statusFilter","sortBy"].forEach(id=>$(id).addEventListener(id==="searchInput"?"input":"change",renderTasks));
 
@@ -187,7 +210,11 @@ renderAll();
 
 // Phone notifications (Android app only). The installed app schedules reminders on the phone itself,
 // so they arrive even when the app is closed. In a browser this does nothing.
-const NOTIFY_HOUR = 9; // reminders arrive at 9:00 in the morning
+const REMINDER_HOUR_KEY = "taskflow_reminder_hour";
+function reminderHour() { // hour of the day (0-23) reminders arrive; 9:00 in the morning unless changed
+  const hour = Number(localStorage.getItem(REMINDER_HOUR_KEY));
+  return localStorage.getItem(REMINDER_HOUR_KEY) !== null && hour >= 0 && hour <= 23 ? hour : 9;
+}
 const REMINDERS = [[-1, "is due tomorrow"], [0, "is due today"], [1, "is overdue"]]; // [days from deadline, message]
 function notificationId(taskId, slot) {
   let hash = 0;
@@ -201,7 +228,7 @@ function buildReminders(list, now = Date.now()) {
     for (const [offset, message] of REMINDERS) {
       const at = parseDate(task.deadline);
       at.setDate(at.getDate() + offset);
-      at.setHours(NOTIFY_HOUR, 0, 0, 0);
+      at.setHours(reminderHour(), 0, 0, 0);
       if (at.getTime() > now) reminders.push({id: notificationId(task.id, offset), title: "TaskFlow", body: `"${task.title}" ${message}`, schedule: {at, allowWhileIdle: true}});
     }
   }
@@ -221,6 +248,13 @@ async function syncNotifications(askPermission = false) {
   } catch (error) { console.warn("Could not schedule reminders", error); }
 }
 syncNotifications(true);
+if (isNativeApp) { // the reminder time only matters in the installed Android app
+  const select = $("reminderHour");
+  for (let hour = 5; hour <= 22; hour++) select.add(new Option(new Date(2000, 0, 1, hour).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"}), hour));
+  select.value = reminderHour();
+  select.addEventListener("change", () => { localStorage.setItem(REMINDER_HOUR_KEY, select.value); syncNotifications(true); });
+  $("reminderSetting").classList.remove("hidden");
+}
 
 // Offline support: only available when served over http(s), not when opened as a local file.
 if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !isNativeApp) {

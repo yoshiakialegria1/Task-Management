@@ -35,6 +35,7 @@
     </header>
 
     <div id="deadlineAlert" class="deadline-alert hidden" role="alert"></div>
+    <div id="reminderSetting" class="reminder-setting hidden"><label for="reminderHour">Phone reminders arrive at</label><select id="reminderHour"></select></div>
 
     <section id="dashboardView" class="view">
       <div class="welcome"><div><h2>Stay on top of your work.</h2><p>A clear plan makes every deadline easier.</p></div><div class="welcome-icon">✦</div></div>
@@ -75,6 +76,7 @@
       <label for="taskTitle">Task title</label><input id="taskTitle" maxlength="100" required placeholder="e.g. Finish project proposal">
       <label for="taskDescription">Description <span>(optional)</span></label><textarea id="taskDescription" rows="3" placeholder="Add a few details..."></textarea>
       <div class="form-row"><div><label for="taskDeadline">Deadline</label><input type="date" id="taskDeadline" required><div class="quick-dates"><button type="button" data-quick-date="0">Today</button><button type="button" data-quick-date="1">Tomorrow</button><button type="button" data-quick-date="7">Next week</button></div></div><div><label for="taskStatus">Status</label><select id="taskStatus"><option>Pending</option><option>In Progress</option><option>Completed</option></select></div></div>
+      <label for="taskRepeat">Repeat</label><select id="taskRepeat"><option value="none">Does not repeat</option><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select><p class="field-hint">When you complete a repeating task, the next one is created automatically.</p>
       <div class="modal-actions"><button type="button" class="secondary-btn" id="cancelDialog">Cancel</button><button class="primary-btn" type="submit">Save Task</button></div>
     </form>
   </dialog>
