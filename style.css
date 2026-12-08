@@ -38,3 +38,10 @@ td .due-tag{margin-left:8px}
 @media(max-width:650px){.sidebar{padding-top:calc(13px + env(safe-area-inset-top))}.main{padding-bottom:calc(22px + env(safe-area-inset-bottom))}.deadline-alert{padding:12px}}
 /* Phone: brand on its own row, the three tabs share the row below so none is cut off */
 @media(max-width:650px){.sidebar{flex-wrap:wrap;gap:8px}.brand{flex-basis:100%;margin:0}.nav-item{flex:1;justify-content:center;white-space:nowrap;margin:0;padding:10px 6px;font-size:13px}}
+/* Clear completed, undo toast, quick dates */
+.secondary-btn:hover{border-color:#111;color:#111}
+.quick-dates{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}.quick-dates button{border:1px solid #111;background:#fff;color:#111;border-radius:20px;padding:4px 10px;font-size:11px;font-weight:700}.quick-dates button:hover{background:#111;color:#fff}
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;color:#fff;border-radius:10px;padding:11px 12px 11px 16px;display:flex;align-items:center;gap:14px;font-size:13px;box-shadow:0 8px 28px #00000040;z-index:10;max-width:calc(100% - 28px)}
+.toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.toast button{border:1px solid #fff;background:transparent;color:#fff;border-radius:7px;padding:5px 12px;font-weight:700;font-size:12px;flex-shrink:0}.toast button:hover{background:#fff;color:#111}
+/* Phone: show each task as a card so the status and actions are visible without sideways scrolling */
+@media(max-width:650px){table{min-width:0}thead{display:none}tbody tr{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center;padding:13px 0;border-bottom:1px solid #f1f1f1}td{padding:0;border:0}td:nth-child(1),td:nth-child(2){grid-column:1/-1}td:nth-child(1){font-size:14px}.inline-status{padding:8px 10px}.icon-btn{padding:8px 12px;font-size:14px}.panel-heading{gap:10px}}

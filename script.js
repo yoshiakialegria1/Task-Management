@@ -88,8 +88,36 @@ function setStatus(id,status) {
 }
 function deleteTask(id) {
   const task=tasks.find(t=>t.id===id);
-  if(task&&confirm(`Delete "${task.title}"?`)){tasks=tasks.filter(t=>t.id!==id);saveTasks();renderAll();}
+  if(task&&confirm(`Delete "${task.title}"?`))removeTasks([task],`Deleted "${task.title}"`);
 }
+// Removes tasks and offers a short-lived Undo, so an accidental delete can be reversed.
+let undoSnapshot=null,toastTimer=null;
+function removeTasks(list,message) {
+  const ids=new Set(list.map(t=>t.id));
+  undoSnapshot=tasks.slice();
+  tasks=tasks.filter(t=>!ids.has(t.id));saveTasks();renderAll();
+  $("toastText").textContent=message;$("toast").classList.remove("hidden");
+  clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,7000);
+}
+function hideToast(){$("toast").classList.add("hidden");undoSnapshot=null;}
+$("toastUndo").addEventListener("click",()=>{
+  if(undoSnapshot){tasks=undoSnapshot;saveTasks();renderAll();}
+  clearTimeout(toastTimer);hideToast();
+});
+$("clearCompleted").addEventListener("click",()=>{
+  const done=tasks.filter(t=>t.status==="Completed");
+  if(done.length&&confirm(`Delete ${done.length} completed task${done.length===1?"":"s"}?`))removeTasks(done,`Deleted ${done.length} completed task${done.length===1?"":"s"}`);
+});
+document.querySelectorAll("[data-quick-date]").forEach(btn=>btn.addEventListener("click",()=>{
+  const d=new Date();d.setDate(d.getDate()+Number(btn.dataset.quickDate));$("taskDeadline").value=dateKey(d);
+}));
+const STATUS_ORDER={"In Progress":0,"Pending":1,"Completed":2};
+const SORTERS={
+  soonest:(a,b)=>a.deadline.localeCompare(b.deadline),
+  latest:(a,b)=>b.deadline.localeCompare(a.deadline),
+  title:(a,b)=>a.title.localeCompare(b.title),
+  status:(a,b)=>STATUS_ORDER[a.status]-STATUS_ORDER[b.status]||a.deadline.localeCompare(b.deadline)
+};
 function taskRow(task,withActions=false) {
   return `<div class="task-row">
     <button class="task-check ${task.status==="Completed"?"done":""}" data-action="complete" data-id="${task.id}" title="Mark completed">${task.status==="Completed"?"✓":""}</button>
@@ -109,12 +137,14 @@ function renderDashboard() {
 }
 function renderTasks() {
   const q=$("searchInput").value.toLowerCase(),status=$("statusFilter").value;
-  const filtered=tasks.filter(t=>(t.title.toLowerCase().includes(q)||(t.description||"").toLowerCase().includes(q))&&(status==="all"||t.status===status)).sort((a,b)=>a.deadline.localeCompare(b.deadline));
+  const filtered=tasks.filter(t=>(t.title.toLowerCase().includes(q)||(t.description||"").toLowerCase().includes(q))&&(status==="all"||(status==="attention"?!!dueInfo(t):t.status===status))).sort(SORTERS[$("sortBy").value]);
+  const doneCount=tasks.filter(t=>t.status==="Completed").length;
+  $("clearCompleted").classList.toggle("hidden",doneCount===0);$("clearCompleted").textContent=`Clear completed (${doneCount})`;
   $("taskResultCount").textContent=`${filtered.length} task${filtered.length===1?"":"s"}`;
   $("emptyTasks").classList.toggle("hidden",filtered.length>0);
   $("taskTable").innerHTML=filtered.map(t=>`<tr><td>${escapeHTML(t.title)}${t.description?`<div style="font-weight:400;color:#999;font-size:11px;margin-top:4px">${escapeHTML(t.description)}</div>`:""}</td><td>${prettyDate(t.deadline)}${dueTag(t)}</td><td><select class="inline-status status-${statusClass(t.status)}" data-action="status" data-id="${t.id}" aria-label="Change status"><option ${t.status==="Pending"?"selected":""}>Pending</option><option ${t.status==="In Progress"?"selected":""}>In Progress</option><option ${t.status==="Completed"?"selected":""}>Completed</option></select></td><td><div class="table-actions"><button class="icon-btn" data-action="edit" data-id="${t.id}" title="Edit">✎</button><button class="icon-btn" data-action="delete" data-id="${t.id}" title="Delete">×</button></div></td></tr>`).join("");
 }
-["searchInput","statusFilter"].forEach(id=>$(id).addEventListener(id==="searchInput"?"input":"change",renderTasks));
+["searchInput","statusFilter","sortBy"].forEach(id=>$(id).addEventListener(id==="searchInput"?"input":"change",renderTasks));
 
 function renderCalendar() {
   const year=currentMonth.getFullYear(),month=currentMonth.getMonth();
